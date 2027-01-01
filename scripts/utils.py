@@ -273,21 +273,47 @@ def save_state(state):
     with open(STATE_PATH, "w") as f:
         json.dump(state, f, indent=2)
 
+EMAIL_TYPE_MAP = {
+    "newsletter": "public",
+    "public": "public",
+    "private": "private",
+    "premium": "premium",
+    "archival": "archival",
+    "free": "free",
+    "changelog": "changelog",
+}
+
+
+def resolve_email_type(value):
+    if value is None:
+        return "public"
+
+    normalized = str(value).strip().lower()
+    if not normalized:
+        return "public"
+
+    email_type = EMAIL_TYPE_MAP.get(normalized)
+    if email_type is None:
+        supported = ", ".join(sorted(set(EMAIL_TYPE_MAP.values())))
+        raise ValueError(f"Unsupported email_type {value!r}. Expected one of: {supported}")
+    return email_type
+
+
 def send_email(subject, body, api_key):
     config = load_config()
     email_status = config.get("email_status", "draft")
-    
+    email_type = resolve_email_type(config.get("email_type", config.get("type")))
+
     payload = {
         "subject": subject,
         "body": body,
-        "type": "Newsletter",
+        "email_type": email_type,
         "status": email_status
     }
-    
+
     if email_status == "scheduled":
-        from datetime import datetime, timedelta, timezone
         payload["publish_date"] = (datetime.now(timezone.utc) + timedelta(seconds=30)).isoformat()
-    
+
     response = requests.post(
         "https://api.buttondown.com/v1/emails",
         headers={
